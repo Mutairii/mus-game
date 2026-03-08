@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>لعبة حروف Mus - التصميم النهائي</title>
+    <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Cairo:wght@900&display=swap" rel="stylesheet">
+    <style>
+        :root { --orange: #ff7e42; --green: #16a34a; --purple: #6c5ce7; }
+        body { background: #222; margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; font-family: 'Cairo', sans-serif; overflow: hidden; }
+        .bg-layer { position: fixed; inset: 0; background: var(--green); background-image: radial-gradient(circle, var(--orange) 70%, var(--green) 70%); z-index: -1; }
+        
+        .side-panel { position: fixed; right: -250px; top: 0; height: 100%; width: 220px; background: white; display: flex; flex-direction: column; gap: 15px; padding: 40px 10px; box-shadow: -10px 0 30px rgba(0,0,0,0.3); z-index: 1000; transition: 0.5s; }
+        .side-panel.active { right: 0; }
+        .ctrl-btn { border: none; padding: 15px; border-radius: 15px; font-size: 18px; font-weight: 900; cursor: pointer; transition: 0.2s; box-shadow: 0 4px 0 rgba(0,0,0,0.1); width: 100%; }
+        
+        #startMenu { background: var(--purple); padding: 50px; border-radius: 40px; text-align: center; color: white; box-shadow: 0 20px 60px rgba(0,0,0,0.4); z-index: 100; }
+        #gameArea { display: none; flex-direction: column; align-items: center; width: 1100px; }
+        
+        .q-display { background: white; width: 85%; padding: 25px; border-radius: 30px; margin-bottom: 25px; box-shadow: 0 15px 30px rgba(0,0,0,0.2); text-align: center; border: 4px solid var(--purple); }
+        #timer { font-size: 65px; color: var(--purple); font-weight: 900; }
+        .play-btn { background: var(--purple); color: white; border: none; width: 60px; height: 60px; border-radius: 50%; font-size: 25px; cursor: pointer; }
+
+        .grid { display: grid; grid-template-columns: repeat(7, 110px); gap: 10px; justify-content: center; }
+        .hex { 
+            width: 110px; height: 120px; background: white; 
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); 
+            display: flex; align-items: center; justify-content: center; 
+            font-family: 'Aref Ruqaa', serif; font-size: 55px; font-weight: 700; 
+            color: var(--purple); cursor: pointer; transition: 0.3s; 
+            /* تأثير الميلان الفني كما في الصور */
+            transform: skewX(-8deg) rotate(-2deg); 
+        }
+        .active-h { background: #81ecec !important; transform: scale(1.1) rotate(-5deg); z-index: 10; box-shadow: 0 0 20px rgba(0,0,0,0.3); }
+        .win-green { background: #2ecc71 !important; color: white !important; }
+        .win-orange { background: #e67e22 !important; color: white !important; }
+        
+        .full-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 2000; flex-direction: column; align-items: center; justify-content: center; color: white; }
+    </style>
+</head>
+<body>
+    <div class="bg-layer"></div>
+    <div class="side-panel" id="sidePanel">
+        <h3 style="text-align:center;">لوحة التحكم</h3>
+        <button class="ctrl-btn" style="background:#e8fcf1; color:#2ecc71" onclick="mark('win-green')">✔ صح أخضر</button>
+        <button class="ctrl-btn" style="background:#fff4eb; color:#e67e22" onclick="mark('win-orange')">✔ صح برتقالي</button>
+        <hr>
+        <div style="text-align:center; font-weight:900;">الأخضر: <span id="gWins">0</span> | البرتقالي: <span id="oWins">0</span></div>
+        <button class="ctrl-btn" style="background:#eee; margin-top:20px;" onclick="location.reload()">🔄 إعادة اللعبة</button>
+    </div>
+
+    <div id="startMenu">
+        <h1 style="font-size: 40px;">أهلاً بكم في لعبة حروف Mus</h1>
+        <button class="ctrl-btn" style="background:red; color:white; padding:20px 80px; font-size:35px" onclick="initGame()">Mus</button>
+    </div>
+
+    <div id="gameArea">
+        <div class="q-display">
+            <div style="display:flex; align-items:center; justify-content:center; gap:20px;">
+                <div id="timer">08</div>
+                <button class="play-btn" onclick="startTime()">▶️</button>
+            </div>
+            <div id="qText" style="font-size:28px; font-weight:900; color:#333; margin-top:10px;">اختر حرفاً لبدء الجولة...</div>
+        </div>
+        <div class="grid" id="mainGrid"></div>
+    </div>
+
+    <div class="full-overlay" id="finalWin">
+        <h1 id="winnerName" style="font-size:60px">الفريق الفائز!</h1>
+        <button class="ctrl-btn" style="background:red; color:white; width:300px" onclick="location.reload()">العودة للرئيسية</button>
+    </div>
+
+    <script>
+        // بنك أسئلة منطقي (عواصم، علوم، تاريخ)
+        const questionBank = {
+            "أ": ["أول عاصمة في تاريخ الدولة الإسلامية؟", "أكبر محيط من حيث المساحة؟", "أديب مصري لقب بـ 'عميد الأدب العربي'؟"],
+            "ب": ["بحر يربط بين الأحمر والمتوسط؟", "بلاد تسمى 'بلاد الرافدين' قديماً؟", "عاصمة مملكة البحرين؟"],
+            "ت": ["تاريخ سقوط الأندلس (1492)؟", "أكبر جزيرة في البحر المتوسط؟", "عاصمة الجمهورية التونسية؟"],
+            "ث": ["ثالث أضخم كوكب في مجموعتنا الشمسية؟", "ثاني أكبر دولة في العالم مساحة؟", "حيوان بحري يمتلك 8 أذرع؟"],
+            "ج": ["جبل يعد أعلى قمة في أفريقيا؟", "جهاز يستخدم لرصد الزلازل؟", "عاصمة دولة الجزائر؟"],
+            "ح": ["حضارة قديمة قامت على ضفاف النيل؟", "أقسى مادة في الطبيعة؟", "عاصمة الصومال؟"],
+            "خ": ["صحابي لقب بـ 'سيف الله المسلول'؟", "خامس أكبر الكواكب سيارة؟", "عاصمة فيتنام؟"],
+            "د": ["دولة لقبت بـ 'بلد المليون شهيد'؟", "دولة خليجية عاصمتها الدوحة؟", "عملة دولة الكويت؟"],
+            "ذ": ["لقب يطلق على النفط (الذهب الـ...)؟", "حيوان يلقب بـ الماكر؟", "عنصر كيميائي رمزه Au؟"],
+            "ر": ["رابع الكواكب بعداً عن الشمس؟", "أكبر جزيرة في العالم؟", "عاصمة المملكة المغربية؟"],
+            "ز": ["زاوية قياسها 90 درجة؟", "كوكب يلقب بـ الكوكب الأحمر؟", "معدن سائل في حرارة الغرفة؟"],
+            "س": ["سادس الكواكب وله حلقات؟", "أكبر محيط في العالم؟", "عاصمة دولة ليبيا؟"],
+            "ش": ["شلالات شهيرة بين كندا وأمريكا؟", "شاعر لُقب بـ 'أمير الشعراء'؟", "أقرب نجم للأرض؟"],
+            "ص": ["صحراء هي الأكبر في العالم؟", "أصغر دولة في العالم؟", "عاصمة الجمهورية اليمنية؟"],
+            "ض": ["لغة القرآن الكريم هي لغة الـ...؟", "عضو في الجسم يفرز الأنسولين؟", "منطقة في فلسطين (الضفة الـ...)؟"],
+            "ط": ["طريق تجاري قديم يربط الصين بأوروبا؟", "أطول سور بناه الإنسان في العالم؟", "أكبر طائر موجود في العالم؟"],
+            "ظ": ["ظاهرة انحناء الضوء؟", "عكس النور؟", "وقت يقع بين الصباح والمساء؟"],
+            "ع": ["عاصمة سلطنة عمان؟", "أسرع حيوان بري في العالم؟", "عاصمة المملكة الأردنية الهاشمية؟"],
+            "غ": ["غابة مطيرة تعد رئة العالم؟", "أكبر غابة في العالم؟", "عاصمة دولة غينيا؟"],
+            "ف": ["فيلسوف لُقب بـ 'المعلم الأول'؟", "أصغر كوكب في المجموعة الشمسية؟", "عاصمة الجمهورية اللبنانية؟"],
+            "ق": ["قائد فتح الأندلس؟", "قارة متجمدة في أقصى الجنوب؟", "عاصمة دولة جيبوتي؟"],
+            "ك": ["كوكب هو الأقرب إلى الشمس؟", "مؤلف مسرحية 'هاملت'؟", "عاصمة دولة الإمارات؟"],
+            "ل": ["لوحة عالمية رسمها دافنشي؟", "عاصمة المملكة المتحدة؟", "مدينة فيها برج بيزا المائل؟"],
+            "م": ["مضيق يفصل بين أفريقيا وأوروبا؟", "عاصمة المملكة العربية السعودية؟", "عاصمة جمهورية مصر العربية؟"],
+            "ن": ["نهر يعد الأطول في العالم؟", "أذكى الحيوانات البحرية؟", "عاصمة دولة السودان؟"],
+            "هـ": ["أعلى قمة جبلية في العالم؟", "صوت الأسد؟", "عاصمة دولة الهند؟"],
+            "و": ["وكالة فضاء أمريكية شهيرة؟", "أكبر ثديي في العالم؟", "عاصمة الولايات المتحدة؟"],
+            "ي": ["عملة دولة اليابان؟", "عاصمة دولة اليونان؟", "عملة جمهورية الصين؟"]
+        };
+
+        let selectedHex = null, timerClock = null, gRounds = 0, oRounds = 0;
+
+        function initGame() {
+            document.getElementById('startMenu').style.display = 'none';
+            document.getElementById('gameArea').style.display = 'flex';
+            document.getElementById('sidePanel').classList.add('active');
+            buildGrid();
+        }
+
+        function buildGrid() {
+            const grid = document.getElementById('mainGrid');
+            grid.innerHTML = '';
+            // خلط الحروف عشوائياً في كل مرة
+            const allChars = Object.keys(questionBank).sort(() => Math.random() - 0.5);
+            allChars.forEach(char => {
+                const h = document.createElement('div');
+                h.className = 'hex'; h.innerText = char;
+                const qs = questionBank[char];
+                // اختيار سؤال عشوائي من بنك الأسئلة المتعددة لكل حرف
+                const randomQ = qs[Math.floor(Math.random() * qs.length)];
+                h.onclick = () => {
+                    if(h.classList.contains('win-green') || h.classList.contains('win-orange')) return;
+                    if(selectedHex) selectedHex.classList.remove('active-h');
+                    selectedHex = h; h.classList.add('active-h');
+                    document.getElementById('qText').innerText = randomQ;
+                    resetTimer();
+                };
+                grid.appendChild(h);
+            });
+        }
+
+        function startTime() {
+            if(!selectedHex) return;
+            let s = 8; clearInterval(timerClock);
+            timerClock = setInterval(() => {
+                s--; document.getElementById('timer').innerText = s < 10 ? "0"+s : s;
+                if(s <= 0) { clearInterval(timerClock); document.getElementById('timer').innerText = "⌛"; }
+            }, 1000);
+        }
+
+        function resetTimer() { clearInterval(timerClock); document.getElementById('timer').innerText = "08"; }
+
+        function mark(team) {
+            if(!selectedHex) return;
+            selectedHex.className = 'hex ' + team;
+            selectedHex = null;
+            resetTimer();
+            document.getElementById('qText').innerText = "أحسنت! اختر الحرف التالي...";
+            checkWin();
+        }
+
+        function checkWin() {
+            const g = document.querySelectorAll('.win-green').length;
+            const o = document.querySelectorAll('.win-orange').length;
+            if(g >= 8 || o >= 8) { // الفريق الذي يجمع 8 حروف يفوز بالجولة
+                const winTeam = g >= 8 ? 'الأخضر' : 'البرتقالي';
+                if(winTeam === 'الأخضر') gRounds++; else oRounds++;
+                document.getElementById('gWins').innerText = gRounds;
+                document.getElementById('oWins').innerText = oRounds;
+                if(gRounds >= 2 || oRounds >= 2) {
+                    document.getElementById('winnerName').innerText = "الفائز النهائي: فريق " + winTeam;
+                    document.getElementById('finalWin').style.display = 'flex';
+                } else {
+                    alert("نهاية الجولة! استعد للجولة التالية بأسئلة وأماكن جديدة.");
+                    buildGrid();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
